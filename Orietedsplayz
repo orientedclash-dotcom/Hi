@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Nokia Snake — Single File</title>
+  <style>
+    /* Classic monochrome Nokia look */
+    :root{
+      --bg:#0b0f06; /* very dark green */
+      --grid:#07220a; /* darker cell */
+      --accent:#9fe06a; /* bright green for snake */
+      --text:#b4f281;
+      --panel:#031506;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    html,body{height:100%;margin:0;background:var(--bg);color:var(--text);display:flex;align-items:center;justify-content:center}
+    .wrap{width:420px;max-width:96vw;background:linear-gradient(180deg,var(--panel),#041a08);border-radius:10px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+    h1{font-size:18px;margin:0;letter-spacing:1px}
+    .controls{display:flex;gap:8px;align-items:center}
+    button{background:transparent;border:1px solid rgba(159,224,106,.12);color:var(--text);padding:6px 10px;border-radius:6px;cursor:pointer}
+    button.primary{background:linear-gradient(180deg,rgba(159,224,106,.08),rgba(159,224,106,.02));border-color:rgba(159,224,106,.25)}
+    .panel{display:flex;gap:12px;align-items:center}
+    .stat{font-size:13px}
+    canvas{display:block;margin:0 auto;background:linear-gradient(180deg,var(--grid),#06240c);border-radius:6px;touch-action:none}
+    .hint{font-size:12px;opacity:.9;margin-top:8px}
+    .footer{display:flex;justify-content:space-between;margin-top:10px;font-size:12px}
+    .small{opacity:.85}
+    .mobile-nav{display:none;margin-top:8px;gap:8px;justify-content:center}
+    @media (max-width:480px){.wrap{width:350px}.mobile-nav{display:flex}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Nokia Snake</h1>
+      <div class="controls">
+        <div class="panel">
+          <div class="stat">Score: <span id="score">0</span></div>
+          <div class="stat">Speed: <span id="speedLabel">Normal</span></div>
+        </div>
+        <button id="startBtn" class="primary">Start</button>
+        <button id="pauseBtn">Pause</button>
+      </div>
+    </header>
+
+    <canvas id="game" width="300" height="300" aria-label="Nokia Snake game"></canvas>
+
+    <div class="hint">Controls: Arrow keys / WASD. On mobile use the buttons below or swipe.</div>
+
+    <div class="mobile-nav">
+      <button id="upBtn">▲</button>
+    </div>
+    <div class="mobile-nav">
+      <button id="leftBtn">◀</button>
+      <button id="downBtn">▼</button>
+      <button id="rightBtn">▶</button>
+    </div>
+
+    <div class="footer">
+      <div class="small">Classic Nokia style — single-file HTML</div>
+      <div class="small">Author: You</div>
+    </div>
+  </div>
+
+  <script>
+    // Simple, well-commented Snake implementation that runs in a single file.
+    (function(){
+      const canvas = document.getElementById('game');
+      const ctx = canvas.getContext('2d');
+      const startBtn = document.getElementById('startBtn');
+      const pauseBtn = document.getElementById('pauseBtn');
+      const scoreEl = document.getElementById('score');
+      const speedLabel = document.getElementById('speedLabel');
+
+      // mobile buttons
+      const upBtn = document.getElementById('upBtn');
+      const leftBtn = document.getElementById('leftBtn');
+      const downBtn = document.getElementById('downBtn');
+      const rightBtn = document.getElementById('rightBtn');
+
+      // Grid configuration
+      const CELL = 12;              // pixel size of each cell
+      const COLS = Math.floor(canvas.width / CELL);
+      const ROWS = Math.floor(canvas.height / CELL);
+
+      // Game state
+      let snake = [];
+      let dir = {x:1,y:0}; // initial direction: right
+      let food = null;
+      let score = 0;
+      let running = false;
+      let paused = false;
+      let speed = 8; // ticks per second
+      let tickInterval = null;
+
+      function reset(){
+        snake = [ {x: Math.floor(COLS/2)-1, y: Math.floor(ROWS/2)}, {x: Math.floor(COLS/2), y: Math.floor(ROWS/2)} ];
+        dir = {x:1,y:0};
+        placeFood();
+        score = 0;
+        updateScore();
+        setSpeedLabel();
+      }
+
+      function placeFood(){
+        while(true){
+          const f = { x: Math.floor(Math.random()*COLS), y: Math.floor(Math.random()*ROWS) };
+          // ensure not on snake
+          if(!snake.some(s => s.x===f.x && s.y===f.y)){
+            food = f; break;
+          }
+        }
+      }
+
+      function updateScore(){ scoreEl.textContent = score; }
+      function setSpeedLabel(){ speedLabel.textContent = speed < 6 ? 'Slow' : (speed < 12 ? 'Normal' : 'Fast'); }
+
+      function gameTick(){
+        if(paused || !running) return;
+        // compute next head
+        const head = { x: snake[snake.length-1].x + dir.x, y: snake[snake.length-1].y + dir.y };
+
+        // wrap-around classic Nokia behavior
+        head.x = (head.x + COLS) % COLS;
+        head.y = (head.y + ROWS) % ROWS;
+
+        // collision with self?
+        if(snake.some(seg => seg.x===head.x && seg.y===head.y)){
+          // game over
+          running = false;
+          clearInterval(tickInterval);
+          alert('Game Over — Score: ' + score);
+          return;
+        }
+
+        // push head
+        snake.push(head);
+
+        // eating
+        if(food && head.x===food.x && head.y===food.y){
+          score += 10;
+          placeFood();
+          updateScore();
+          // slightly speed up every 50 points
+          if(score % 50 === 0){ speed = Math.min(20, speed + 1); restartTick(); setSpeedLabel(); }
+        } else {
+          // remove tail
+          snake.shift();
+        }
+        draw();
+      }
+
+      function draw(){
+        // draw background grid
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        // subtle grid effect
+        for(let r=0;r<ROWS;r++){
+          for(let c=0;c<COLS;c++){
+            const x = c*CELL, y = r*CELL;
+            ctx.fillStyle = ((c + r) % 2 === 0) ? '#06240c' : '#04210b';
+            ctx.fillRect(x+1,y+1,CELL-2,CELL-2);
+          }
+        }
+
+        // draw food
+        if(food){
+          ctx.fillStyle = '#f2f281';
+          ctx.fillRect(food.x*CELL+2, food.y*CELL+2, CELL-4, CELL-4);
+        }
+
+        // draw snake
+        for(let i=0;i<snake.length;i++){
+          const s = snake[i];
+          // head brighter
+          ctx.fillStyle = i === snake.length -1 ? '#bffb8d' : '#9fe06a';
+          ctx.fillRect(s.x*CELL+2, s.y*CELL+2, CELL-4, CELL-4);
+        }
+      }
+
+      // input handling
+      const keyMap = {
+        'ArrowUp': {x:0,y:-1}, 'ArrowDown': {x:0,y:1}, 'ArrowLeft': {x:-1,y:0}, 'ArrowRight': {x:1,y:0},
+        'w': {x:0,y:-1}, 's': {x:0,y:1}, 'a': {x:-1,y:0}, 'd': {x:1,y:0}
+      };
+
+      window.addEventListener('keydown', e=>{
+        const k = e.key;
+        if(k === ' '){ // space to pause toggle
+          togglePause(); e.preventDefault(); return;
+        }
+        const next = keyMap[k];
+        if(next) setDirection(next);
+      });
+
+      function setDirection(next){
+        // prevent reversing directly
+        if((next.x === -dir.x && next.y === -dir.y) && snake.length > 1) return;
+        dir = next;
+      }
+
+      // buttons
+      upBtn.addEventListener('click', ()=>setDirection({x:0,y:-1}));
+      downBtn.addEventListener('click', ()=>setDirection({x:0,y:1}));
+      leftBtn.addEventListener('click', ()=>setDirection({x:-1,y:0}));
+      rightBtn.addEventListener('click', ()=>setDirection({x:1,y:0}));
+
+      startBtn.addEventListener('click', ()=>{
+        if(!running){ reset(); running = true; paused = false; startTick(); draw(); }
+      });
+      pauseBtn.addEventListener('click', ()=>{ togglePause(); });
+
+      function togglePause(){
+        if(!running) return;
+        paused = !paused;
+        pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+      }
+
+      function startTick(){
+        clearInterval(tickInterval);
+        tickInterval = setInterval(gameTick, 1000/ speed);
+      }
+      function restartTick(){ startTick(); }
+
+      // touch swipe detection for mobile controls
+      let touchStart = null;
+      canvas.addEventListener('touchstart', e=>{ touchStart = e.changedTouches[0]; });
+      canvas.addEventListener('touchend', e=>{
+        if(!touchStart) return;
+        const t = e.changedTouches[0];
+        const dx = t.clientX - touchStart.clientX;
+        const dy = t.clientY - touchStart.clientY;
+        const absX = Math.abs(dx); const absY = Math.abs(dy);
+        if(Math.max(absX,absY) < 20) return; // tiny moves ignored
+        if(absX > absY){ setDirection({x: dx>0 ? 1 : -1, y:0}); }
+        else { setDirection({x:0, y: dy>0 ? 1 : -1}); }
+        touchStart = null;
+      });
+
+      // initialize and draw initial frame
+      reset(); draw();
+
+      // friendly note: try clicking Start
+
+      // expose for debugging (optional)
+      window._nokiaSnake = { reset, draw, gameTick };
+    })();
+  </script>
+</body>
+</html>
